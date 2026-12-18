@@ -15,7 +15,8 @@ import argparse, ast, json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TOOLS = ["census.py", "manifest.py", "build.py", "verify.py"]
+TOOLS = ["census.py", "manifest.py", "build.py", "verify.py", "memory.py",
+         "context_cost.py"]
 
 results = []
 
@@ -97,7 +98,8 @@ def main():
                 bad.append(f"{t}:{e.lineno}")
                 continue
             h = sh([sys.executable, p, "--help"], t=120)
-            if h.returncode != 0 or "--config" not in h.stdout:
+            want = "record" if t == "memory.py" else "--config"
+            if h.returncode != 0 or want not in h.stdout:
                 bad.append(f"{t}:help")
         arm("1 tools parse and answer --help", not bad, f"{len(TOOLS)} tools {bad or ''}")
 
@@ -208,6 +210,33 @@ def main():
                       and "proves no comparative gain" in v.stdout.lower())
                 arm("8 verify.py states plainly that one arm proves no gain", ok,
                     "pass --broad-graph for the A/B arm")
+        # 9 -- memory loop: refuse empty, reflect on an empty loop is not an error
+        empty = work / "empty.txt"
+        empty.write_text("")
+        e = sh([sys.executable, HERE / "memory.py", "record", "--config", cfgp,
+                "--question", "q", "--answer-file", empty, "--outcome", "useful"])
+        refused_empty = e.returncode == 1 and "refusing to record an empty answer" in e.stdout
+        r0 = sh([sys.executable, HERE / "memory.py", "reflect", "--config", cfgp])
+        empty_loop_ok = r0.returncode == 0          # an empty loop is not a broken loop
+        if not have_graphify:
+            arm("9 memory loop records honestly and reflects",
+                refused_empty and empty_loop_ok,
+                f"refuse_empty={refused_empty} empty_reflect_rc={r0.returncode} "
+                f"(record/reflect arms need {gbin})", skipped=not refused_empty)
+        else:
+            ok1 = sh([sys.executable, HERE / "memory.py", "record", "--config", cfgp,
+                      "--question", "what are the main components",
+                      "--answer", "alpha serves requests", "--outcome", "useful"])
+            ok2 = sh([sys.executable, HERE / "memory.py", "record", "--config", cfgp,
+                      "--question", "where is billing", "--answer", "no such component",
+                      "--outcome", "dead_end"])
+            rf = sh([sys.executable, HERE / "memory.py", "reflect", "--config", cfgp], t=600)
+            arm("9 memory loop records honestly and reflects",
+                refused_empty and empty_loop_ok and ok1.returncode == 0
+                and ok2.returncode == 0 and rf.returncode == 0
+                and "dead end" in rf.stdout.lower(),
+                f"refuse_empty={refused_empty} reflect={rf.stdout.strip()[:60]}")
+
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

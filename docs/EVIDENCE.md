@@ -68,7 +68,42 @@ comes from corpus selection, which is your work, not the tool's.
 The 12,680x graph-size ratio is an artefact of the deliberately tiny test corpus.
 The honest production figure is **296x**.
 
-## Token usage: no claim
+## Token usage: measured properly, and the answer is nuanced
+
+An earlier attempt compared answer sizes at a fixed retrieval budget and found
+them comparable. **That measured the wrong thing** -- a fixed budget pins output
+size by construction, so the comparison could only come out flat.
+
+The right question is what a cold agent must **read before it can answer**.
+`tools/context_cost.py` measures exactly that across three arms with one
+tokenizer (`tiktoken/cl100k_base`), on the same questions. Measured 2026-12-18:
+
+| Arm | Context bytes | Context tokens | Wall |
+|---|---|---|---|
+| A unstructured (read the tree) | 8,389,807 (capped) | **2,248,390** | 0.13 s |
+| B broad graph | ~4,720 | **1,328** | 20.8-27.4 s |
+| C router + organized graph | 3,881-8,735 | **1,540** | 0.18-0.43 s |
+
+**A vs indexed retrieval is ~1,500-1,700x fewer tokens.** That is the real
+saving, and it is enormous. Arm A is also a **floor**, not a ceiling: it was
+truncated at an 8 MB cap, so the true unstructured cost is higher.
+
+**C is not cheaper than B in tokens -- it is 0.86x, slightly MORE.** This is
+reported rather than buried. Both are indexed retrieval at the same budget, so a
+large gap was never expected. What C buys over B is **~70x less wall-time**
+(0.18-0.43 s vs 20.8-27.4 s) and a bounded, auditable set of documents read.
+Anyone claiming router layering cuts tokens relative to an existing graph should
+measure it; on our estate it did not.
+
+So the honest summary is:
+
+- **No index -> indexed retrieval: ~1,500x fewer context tokens.** Huge.
+- **Broad graph -> organized graph: ~70-80x faster, comparable tokens.**
+- **Per-answer output at a fixed budget: comparable.** No claim.
+
+Run `tools/context_cost.py` on your own estate before repeating any of this.
+
+## Token usage: no per-answer claim
 
 Measured at equal budget on two production questions:
 

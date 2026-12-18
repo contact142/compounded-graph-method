@@ -48,11 +48,38 @@ the engine at**:
    machine, not just the one you happen to be sitting at.
 4. **A refresh chain on a timer** — census, then manifest, then rebuild, in that
    order, so the graph never serves a stale estate.
+5. **A context router** — a tiny always-loaded file pointing at layered cards
+   (L0 router, L1 authority/navigation, L2 task context, L3 stable references,
+   L4 per-run products), so a worker reads *one card*, follows the pointer, and
+   **stops when the current stage has enough evidence**.
+6. **A memory loop** — record each answer with an honest outcome
+   (`useful` / `dead_end` / `corrected`), then distil lessons, so the next run
+   does not re-walk a dead end. Graphify already ships `save-result` and
+   `reflect`; `tools/memory.py` wraps them.
 
 Run any one of those alone and you get little. Run **1 on 2** and queries get
 fast. Add **3** and the answers stop being machine-local. Add **4** and they stay
-true next week. That ordering is the whole point of this repo: these pieces
-compound, and the compounding is what produced the numbers above.
+true next week. Add **5** and a cold worker stops loading your whole estate to
+orient. Add **6** and it stops repeating yesterday's dead ends. That ordering is
+the whole point of this repo: these pieces compound.
+
+### Where the token saving actually is
+
+Measured with one tokenizer across three arms (`tools/context_cost.py`):
+
+| Arm | Context tokens per question | Query wall |
+|---|---|---|
+| No index — read the tree | **2,248,390** (a floor; capped) | 0.13 s |
+| Broad graph | **1,328** | 20.8–27.4 s |
+| Router + organized graph | **1,540** | 0.18–0.43 s |
+
+**Going from no index to indexed retrieval is ~1,500–1,700x fewer context
+tokens.** That is where the money is.
+
+Going from a broad graph to a router + organized graph is **~70x faster** with
+**comparable tokens (0.86x — slightly more, not less)**. We report that plainly:
+if you already run a graph, expect speed and bounded reads, not a token cut.
+Measure your own estate before believing either number.
 
 What you can reuse immediately if you already have Graphify installed:
 
