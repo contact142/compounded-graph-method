@@ -140,6 +140,12 @@ everything would pass a bad-input test and still be useless. Arms needing
 failure and never a missing dependency. Add `--broad-graph /path/to/graph.json`
 to include the A/B arm. Nothing outside the temp directory is touched.
 
+Ten arms, covering the pieces that are easy to get wrong: the collapse guard in
+**both** directions, an unreachable machine reporting `DATA_UNAVAILABLE` rather
+than zero repositories, an absent corpus document being warned about rather than
+invented, the memory loop refusing an empty answer, and `context_cost.py`
+refusing to fake a token count when no tokenizer is installed.
+
 ## Quick start
 
 ```bash

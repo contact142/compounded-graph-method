@@ -237,6 +237,42 @@ def main():
                 and "dead end" in rf.stdout.lower(),
                 f"refuse_empty={refused_empty} reflect={rf.stdout.strip()[:60]}")
 
+        # 10 -- context_cost.py honesty: fail closed, and never fake a token count
+        cc = HERE / "context_cost.py"
+        graph = Path(cfg["work_root"]) / "corpus/graphify-out/graph.json"
+
+        def cost(cfg_path, cap="8.0"):
+            return sh([sys.executable, cc, "--config", cfg_path,
+                       "--source-root", docs, "--broad-graph", graph,
+                       "--router-root", docs, "--unstructured-cap-mb", cap], t=600)
+
+        nq = work / "config-noquestions.json"
+        nq.write_text(json.dumps({**cfg, "verify_queries": []}))
+        r_nq = cost(nq)
+        ng = work / "config-nograph.json"
+        ng.write_text(json.dumps({**cfg, "work_root": str(work / "nowhere")}))
+        r_ng = cost(ng)
+        closed = (r_nq.returncode == 1 and "verify_queries" in r_nq.stdout
+                  and r_ng.returncode == 1 and "build.py" in r_ng.stdout)
+
+        if not have_graphify:
+            arm("10 context_cost fails closed and never fakes a token count",
+                closed, "queries/graph arms need " + gbin, skipped=not closed)
+        else:
+            big = work / "bigsrc"
+            big.mkdir(exist_ok=True)
+            (big / "bulk.md").write_text("alpha serves requests\n" * 400)   # ~8.8 KB
+            r_cap = sh([sys.executable, cc, "--config", cfgp,
+                        "--source-root", big, "--broad-graph", graph,
+                        "--router-root", docs, "--unstructured-cap-mb", "0.001"], t=600)
+            truthful = ("TRUNCATED" in r_cap.stdout and "HIGHER" in r_cap.stdout
+                        and ("DATA_UNAVAILABLE" in r_cap.stdout
+                             or "tiktoken" in r_cap.stdout
+                             or "transformers" in r_cap.stdout))
+            arm("10 context_cost fails closed and never fakes a token count",
+                closed and r_cap.returncode == 0 and truthful,
+                f"fail_closed={closed} truncation_honest={truthful}")
+
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
