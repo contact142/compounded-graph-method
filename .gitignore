@@ -1,0 +1,4 @@
+config.json
+.cgm/
+__pycache__/
+*.pyc

@@ -1,0 +1,65 @@
+{
+  "_comment": "Declare YOUR estate here. Nothing in this file is specific to anyone else's setup. Every path is yours to set.",
+
+  "graphify_bin": "graphify",
+  "_graphify_bin": "Third-party package, installed separately: `pip install graphifyy`. Use an absolute path if it is not on PATH for non-interactive shells (a common gotcha: it resolves in your login shell but not over ssh).",
+
+  "work_root": "./.cgm",
+  "_work_root": "Where census files, the manifest and the organized corpus are written.",
+
+  "machines": {
+    "local": {
+      "ssh": null,
+      "roots": ["{home}/projects", "{home}"]
+    },
+    "build-server": {
+      "ssh": "build-server",
+      "roots": ["{home}", "/opt", "/srv"]
+    }
+  },
+  "_machines": "ssh=null means this machine. {home} is resolved from the target's real $HOME at runtime - never hardcode a username. Add one entry per machine that holds repositories.",
+
+  "max_depth": 3,
+  "_max_depth": "How deep to walk under each root looking for .git. Depth 3 catches project/sub/repo without walking a whole home directory.",
+
+  "skip_dirs": ["node_modules", ".venv", "venv", "__pycache__", ".cache", "Library", ".Trash", "target", "dist", "build", ".next"],
+  "_skip_dirs": "Directories never descended into. This is the main defence against clutter inflating the graph.",
+
+  "markers": ["AGENTS.md", "CLAUDE.md", "README.md", "package.json", "pyproject.toml", "Cargo.toml", "go.mod"],
+  "_markers": "Files whose presence is recorded per repo, so an agent can tell a documented project from a bare checkout.",
+
+  "corpus_docs": [
+    "ARCHITECTURE.md",
+    "README.md",
+    "CONTRIBUTING.md",
+    "docs/overview.md"
+  ],
+  "_corpus_docs": "THE MOST IMPORTANT SETTING. Paths relative to corpus_source_root. These are the documents that define your architecture. Keep this list small and canonical - this is what keeps the graph small. Missing files are skipped with a warning, never invented.",
+
+  "corpus_source_root": ".",
+  "_corpus_source_root": "Repo containing corpus_docs. Point at your architecture/docs repo.",
+
+  "bounded_components": [],
+  "_bounded_components": "Optional. Repositories agents must NOT restructure, migrate or deploy - e.g. a production trading system, a client-owned repo, or anything mid-decommission. Each entry: {\"match\": \"substring of identity or path\", \"id\": \"component_name\", \"reason\": \"why it is bounded\"}. The reason is written into the graph so an agent reads the boundary with the pointer. Example: {\"match\": \"github.com/acme/billing\", \"id\": \"component_billing\", \"reason\": \"Production billing. Read-only; no migrations or remote changes.\"}",
+
+  "remote_aliases": {},
+  "_remote_aliases": "Optional. Map a non-URL remote (e.g. an ssh path) to its canonical URL so the same repo on several machines collapses to ONE identity instead of looking like separate projects. Example: {\"user@host:/opt/app\": \"https://github.com/acme/app\"}",
+
+  "archive_markers": ["/archive/", "/retired/", "-archive", "/logs/"],
+  "_archive_markers": "Path fragments that mark a checkout as archived rather than current.",
+
+  "collapse_guard": {
+    "min_previous": 5,
+    "max_drop_ratio": 0.5
+  },
+  "_collapse_guard": "Refuse to publish a manifest when any machine with at least min_previous repositories drops below max_drop_ratio of its previous count. This catches a wrong scan root, which otherwise reduces one machine to zero while the TOTAL rises - a totals-only check passes that. Learned from a real incident.",
+
+  "verify_queries": [
+    "which repositories have no origin remote",
+    "which repositories have uncommitted work",
+    "what are the main components of this system"
+  ],
+  "_verify_queries": "Questions tools/verify.py asks both graphs when measuring your own A/B. Use real questions you actually ask.",
+
+  "verify_budget": 1500
+}
