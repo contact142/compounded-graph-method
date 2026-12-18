@@ -44,6 +44,33 @@ python3 tools/context_cost.py --config config.json   # your own token numbers
 The last two commands measure **your** estate against **your** existing graph.
 Do not take our ratios on faith; your clutter is not our clutter.
 
+## Do this in order (the part that actually saves tokens)
+
+Pointing a graph at scattered, unstructured knowledge is the expensive case.
+Organize first, then index:
+
+1. **Dissect** — understand what each component is, how it works, and why, before
+   moving anything. You cannot organize what you have not read.
+2. **Organize the folders** — [`icm-architect`](https://github.com/RinDig/icm-architect)
+   (MIT, Agent Skills format) does exactly this. Its **Restructure** mode audits
+   an existing folder, classifies every file as catalog / contract / factory /
+   product / dead, finds what points at each one, proposes a migration map for
+   approval, then migrates and validates. The method is ICM: folder structure as
+   agent architecture — numbered folders carry sequencing, hierarchy carries
+   context scoping, plain markdown carries state.
+   Paper: [arXiv 2603.16021](https://arxiv.org/abs/2603.16021).
+3. **Then index with Graphify** — now the engine is pointed at architecture
+   rather than at clutter.
+4. **Then add the layers below** — census, refresh chain, router, memory loop.
+
+Steps 1–2 are why the token numbers above are achievable at all. A graph over an
+organized estate and a graph over a scattered one are the same engine doing very
+different amounts of work. Skipping to step 3 gets you the broad-graph row.
+
+Every ICM workspace validates with the **walk test**: an agent with no memory
+must orient, act, and report status from the files alone. That is the same
+property the context router below depends on.
+
 ## Already using Graphify?
 
 Then you own the engine, and **the broad-graph row above is probably close to
@@ -57,6 +84,7 @@ engine at**, and from four layers most setups never add:
 
 | # | Layer | Alone it gives you | Compounded it gives you |
 |---|---|---|---|
+| 0 | **Dissect + organize** ([`icm-architect`](https://github.com/RinDig/icm-architect)) | a tidy folder tree | an estate worth indexing |
 | 1 | **Graphify** | file and symbol answers | the retrieval engine |
 | 2 | **Declared corpus** | a folder of documents | queries that are fast |
 | 3 | **Multi-machine census** | a list of repositories | answers that are not machine-local |
