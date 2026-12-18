@@ -25,8 +25,69 @@ Same questions, comparable answer sizes. Full method and the honest limits are i
 - **Not a replacement for reading the repo.** The organized graph is a *pointer*
   layer: canonical docs plus one metadata card per repository identity. Agents
   follow the pointer to the owning repo before acting.
-- **Not a vendored copy of Graphify.** `graphify` is a third-party package you
-  install yourself (`uv tool install graphifyy` or `pip install graphifyy`).
+- **Not a replacement for Graphify, and not a fork of it.** If you already use
+  `graphify`, keep using it exactly as you do. This repo adds the *other half*:
+  what you point it at, and how to keep that current. See
+  [Already using Graphify?](#already-using-graphify) below.
+
+## Already using Graphify?
+
+Then you already have the engine, and **the broad-graph column above is probably
+close to what you have now.** That 246 MB / 24 s arm is not a strawman or a
+different tool — it is Graphify pointed at a whole cluttered estate, which is the
+obvious way to use it. Nothing is wrong with that graph; it answers file and
+symbol questions the organized graph cannot.
+
+The gain does not come from a better graph engine. It comes from **what you point
+the engine at**:
+
+1. **Graphify** — the engine. Unchanged, third-party, yours already.
+2. **A declared corpus** — architecture documents plus one metadata card per
+   repository identity, instead of a crawl of everything.
+3. **A multi-machine census** — so the cards describe every checkout on every
+   machine, not just the one you happen to be sitting at.
+4. **A refresh chain on a timer** — census, then manifest, then rebuild, in that
+   order, so the graph never serves a stale estate.
+
+Run any one of those alone and you get little. Run **1 on 2** and queries get
+fast. Add **3** and the answers stop being machine-local. Add **4** and they stay
+true next week. That ordering is the whole point of this repo: these pieces
+compound, and the compounding is what produced the numbers above.
+
+What you can reuse immediately if you already have Graphify installed:
+
+```bash
+python3 tools/selftest.py          # confirm the chain works here
+python3 tools/census.py   --config config.json
+python3 tools/manifest.py --config config.json
+python3 tools/build.py    --config config.json
+python3 tools/verify.py   --config config.json \
+    --broad-graph /path/to/your/existing/graphify-out/graph.json
+```
+
+That last command measures **your** estate against **your** existing graph. Do
+not take our ratio on faith; your clutter is not our clutter.
+
+### Version trap worth knowing
+
+`graphify --version` can report a package and a skill version that disagree, and
+it will warn that running `graphify install` would **downgrade** the skill:
+
+```
+warning: skill is from graphify 0.9.129, but the package is 0.9.6 (older).
+```
+
+Upgrade the package (`uv tool upgrade graphifyy`) rather than reinstalling the
+skill, or you silently move backwards. These tools pin nothing and call whatever
+`graphify_bin` you configure, so your version choice stays yours.
+
+### Cross-repo graphs
+
+Graphify ships `merge-graphs` and `clone`. If you prefer per-repository graphs
+merged into one, that is a valid alternative to a declared corpus — it trades a
+curation step for a merge step. This repo takes the corpus route because a merged
+graph still grows with total clutter, while a declared corpus grows with
+architecture. Both beat one giant crawl.
 
 ## Why it works
 

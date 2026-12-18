@@ -204,7 +204,8 @@ def main():
                 arm("8 verify.py reports an A/B and refuses a token claim", bool(ok),
                     (detail.group(0) if detail else "no speedup line"))
             else:
-                ok = v.returncode == 0 and "single arm" in v.stdout.lower()
+                ok = (v.returncode == 0
+                      and "proves no comparative gain" in v.stdout.lower())
                 arm("8 verify.py states plainly that one arm proves no gain", ok,
                     "pass --broad-graph for the A/B arm")
     finally:

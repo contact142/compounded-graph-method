@@ -27,6 +27,39 @@ The graph then tracks your architecture, so its size is roughly
 `(canonical docs) + (repositories x ~400 bytes)` — independent of how much junk
 is on disk. **The dirtier the estate, the larger the gain.**
 
+## The layers only pay off compounded
+
+Each piece is individually unremarkable, and that is why the method gets
+dismissed when a layer is tried alone. What each one actually buys:
+
+| Layer | Alone | Compounded |
+|---|---|---|
+| Graph engine (Graphify) | answers file/symbol questions; on a whole estate the graph grows with clutter | the retrieval engine for a small corpus |
+| Declared corpus | a folder of documents | graph size tracks architecture, not disk -- the speed win |
+| Multi-machine census | a list of repositories | answers stop being machine-local |
+| Refresh chain on a timer | a cron entry | answers stay true next week |
+
+**The engine is not the variable.** If you already run Graphify on everything,
+you already own the slow arm of the benchmark — the same binary, pointed at a
+cluttered estate. Swapping engines changes little; changing *what it indexes*
+changed query wall-time by ~79x on our estate.
+
+Order matters as much as membership. Census must run **before** the manifest,
+which must run **before** the rebuild, or the graph faithfully publishes a stale
+estate. We ran a 20-minute rebuild timer that served a 20-hour-stale graph for
+exactly this reason: the rebuild was healthy and its input was never regenerated.
+A dependency that nothing schedules is indistinguishable from one that does not
+exist.
+
+### An honest counterexample
+
+One component we tested *alone* — a generated-context compiler — scored **worse**
+than control on tokens (13,603 vs 5,343 input tokens) and was not adopted. A
+layer that loses in isolation can still be wrong to ship, and a layer that loses
+in isolation is not automatically redeemed by composition. Test alone, pairwise,
+and composed; a solo result cannot by itself falsify a composed claim, and a
+composed win cannot retroactively justify a solo loss.
+
 ## Why identity collapse matters most on a cluttered system
 
 Clutter is mostly *duplication*: the same project checked out on a laptop, a

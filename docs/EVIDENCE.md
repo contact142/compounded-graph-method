@@ -9,6 +9,12 @@ claim deleted.
 Three real architecture questions, `graphify query ... --budget 1500`, timed with
 `/usr/bin/time -v`, measured 2026-12-18.
 
+**Both arms are the same binary.** The broad arm is Graphify pointed at a whole
+cluttered estate; the organized arm is the identical Graphify pointed at a
+declared corpus. No engine, version, flag or budget differs between them. If you
+already run Graphify across everything, **you already own the broad arm** — it is
+your current setup, not a strawman.
+
 | Arm | Graph bytes | Walls (s) | Peak RSS (KB) |
 |---|---|---|---|
 | Broad crawl | 245,992,924 | 27.58 / 24.33 / 24.27 | 877,696 / 899,228 / 869,836 |
