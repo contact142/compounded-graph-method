@@ -18,6 +18,20 @@ import argparse, json, resource, statistics, subprocess, sys, time
 from pathlib import Path
 
 
+DEFAULTS = {
+    "markers": ["README.md", "AGENTS.md", "package.json", "pyproject.toml", "Cargo.toml"],
+    "skip_dirs": ["node_modules", ".venv", "venv", "vendor", "dist", "build",
+                  ".next", "target", "__pycache__", ".git"],
+    "max_depth": 4,
+    "archive_markers": ["archive", "deprecated", "old", "backup"],
+    "bounded_components": {},
+    "remote_aliases": {},
+    "collapse_guard": {"min_previous": 5, "max_drop_ratio": 0.5},
+    "query_budget": 1500,
+    "verify_queries": [],
+}
+
+
 def run_query(gbin, question, graph, budget):
     before = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
     t0 = time.time()
@@ -39,6 +53,7 @@ def main():
     ap.add_argument("--broad-graph", help="Graph built by crawling everything (the baseline).")
     a = ap.parse_args()
     cfg = json.loads(Path(a.config).read_text())
+    cfg = {**DEFAULTS, **cfg}
     work = Path(cfg["work_root"]).expanduser()
     gbin = cfg.get("graphify_bin", "graphify")
     budget = cfg.get("verify_budget", 1500)

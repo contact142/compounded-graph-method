@@ -39,6 +39,19 @@ card per repository — so its size tracks your *architecture*, not your disk.
 The effect grows with clutter, so a larger and messier estate should see a bigger
 gain than the 79x above, not a smaller one.
 
+## Verify it works on your machine first
+
+```bash
+python3 tools/selftest.py
+```
+
+Builds a throwaway estate in a temp directory, runs the whole chain against it,
+and checks the collapse guard in **both** directions -- a guard that refuses
+everything would pass a bad-input test and still be useless. Arms needing
+`graphify` skip cleanly if it is not installed, so a failure is always a real
+failure and never a missing dependency. Add `--broad-graph /path/to/graph.json`
+to include the A/B arm. Nothing outside the temp directory is touched.
+
 ## Quick start
 
 ```bash

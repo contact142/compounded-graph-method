@@ -16,6 +16,20 @@ import argparse, hashlib, json, shutil, subprocess, sys, time
 from pathlib import Path
 
 
+DEFAULTS = {
+    "markers": ["README.md", "AGENTS.md", "package.json", "pyproject.toml", "Cargo.toml"],
+    "skip_dirs": ["node_modules", ".venv", "venv", "vendor", "dist", "build",
+                  ".next", "target", "__pycache__", ".git"],
+    "max_depth": 4,
+    "archive_markers": ["archive", "deprecated", "old", "backup"],
+    "bounded_components": {},
+    "remote_aliases": {},
+    "collapse_guard": {"min_previous": 5, "max_drop_ratio": 0.5},
+    "query_budget": 1500,
+    "verify_queries": [],
+}
+
+
 def sh(cmd, timeout=900):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
@@ -26,6 +40,7 @@ def main():
     ap.add_argument("--config", required=True)
     a = ap.parse_args()
     cfg = json.loads(Path(a.config).read_text())
+    cfg = {**DEFAULTS, **cfg}
     work = Path(cfg["work_root"]).expanduser()
     gbin = cfg.get("graphify_bin", "graphify")
     src_root = Path(cfg.get("corpus_source_root", ".")).expanduser()

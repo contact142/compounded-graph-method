@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Self-test. Run this first: it proves the tools work on YOUR machine.
+
+    python3 tools/selftest.py
+
+Builds a throwaway estate (real git repos, real corpus) in a temp directory,
+runs the full chain against it, and checks the guards in BOTH directions -- a
+guard that refuses everything would pass a bad-input test and still be useless.
+
+Arms needing graphify SKIP cleanly if it is not installed; everything else
+still runs, so a failure here is a real failure and never a missing dependency.
+Nothing outside the temp directory is read or written.
+"""
+import argparse, ast, json, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TOOLS = ["census.py", "manifest.py", "build.py", "verify.py"]
+
+results = []
+
+
+def arm(name, ok, detail="", skipped=False):
+    tag = "SKIP" if skipped else ("PASS" if ok else "FAIL")
+    results.append((name, ok, skipped))
+    print(f"  [{tag}] {name}" + (f" -- {detail}" if detail else ""))
+
+
+def sh(cmd, cwd=None, t=900):
+    return subprocess.run([str(c) for c in cmd], cwd=cwd,
+                          capture_output=True, text=True, timeout=t)
+
+
+def git(cwd, *args):
+    return sh(["git", "-c", "user.email=t@t", "-c", "user.name=t", *args], cwd=cwd)
+
+
+def make_repo(path, remote=None, dirty=False):
+    """A real git repo, so census measures git rather than a fixture."""
+    path.mkdir(parents=True, exist_ok=True)
+    git(path, "init", "-q")
+    (path / "README.md").write_text(f"# {path.name}\n")
+    git(path, "add", "-A")
+    git(path, "commit", "-q", "-m", "init")
+    if remote:
+        git(path, "remote", "add", "origin", remote)
+    if dirty:
+        (path / "scratch.txt").write_text("uncommitted\n")
+
+
+def census_file(work, machine, count):
+    """Synthetic census shaped exactly like the real producer's output."""
+    (work / f"census-{machine}.json").write_text(json.dumps({
+        "hostname": machine, "home": "/h", "roots_checked": ["/h"],
+        "repo_count": count,
+        "repos": [{"path": f"/h/r{i}", "branch": "main", "head": "a" * 12,
+                   "origin": [f"https://example.invalid/{machine}/r{i}"],
+                   "dirty_count": 0, "markers": ["README.md"]}
+                  for i in range(count)],
+    }))
+
+
+def guard(work, cfg, prev, now):
+    """Run manifest.py with a declared previous state and a new census."""
+    gw = work / f"guard-{'-'.join(f'{k}{v}' for k, v in sorted(now.items()))}"
+    gw.mkdir(parents=True, exist_ok=True)
+    g = {**cfg, "work_root": str(gw), "machines": {m: {} for m in now}}
+    (gw / "config.json").write_text(json.dumps(g))
+    for m, n in now.items():
+        census_file(gw, m, n)
+    (gw / "repository-manifest.json").write_text(json.dumps(
+        {"coverage": {"repo_counts": prev}, "repositories": []}))
+    return sh([sys.executable, HERE / "manifest.py", "--config", gw / "config.json"])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", help="optional: your real config, read for graphify_bin only")
+    ap.add_argument("--broad-graph", help="optional: enables the A/B arm")
+    a = ap.parse_args()
+
+    gbin = "graphify"
+    if a.config:
+        gbin = json.loads(Path(a.config).read_text()).get("graphify_bin", gbin)
+    have_graphify = shutil.which(gbin) is not None or Path(gbin).is_file()
+
+    work = Path(tempfile.mkdtemp(prefix="cgm-selftest-"))
+    try:
+        # 1 -- tools parse and self-document
+        bad = []
+        for t in TOOLS:
+            p = HERE / t
+            try:
+                ast.parse(p.read_text())
+            except SyntaxError as e:
+                bad.append(f"{t}:{e.lineno}")
+                continue
+            h = sh([sys.executable, p, "--help"], t=120)
+            if h.returncode != 0 or "--config" not in h.stdout:
+                bad.append(f"{t}:help")
+        arm("1 tools parse and answer --help", not bad, f"{len(TOOLS)} tools {bad or ''}")
+
+        # throwaway estate + corpus
+        estate, docs = work / "estate", work / "docs"
+        docs.mkdir(parents=True)
+        make_repo(estate / "alpha", remote="https://example.invalid/o/alpha")
+        make_repo(estate / "beta", remote="https://example.invalid/o/beta", dirty=True)
+        make_repo(estate / "gamma")                      # no remote -> local-only
+        (docs / "ARCHITECTURE.md").write_text(
+            "# Architecture\n\nalpha serves requests. beta stores state.\n")
+
+        cfg = {
+            "graphify_bin": gbin,
+            "work_root": str(work / ".cgm"),
+            "machines": {"local": {"ssh": None, "roots": [str(estate)]}},
+            "corpus_source_root": str(docs),
+            "corpus_docs": ["ARCHITECTURE.md", "ABSENT-ON-PURPOSE.md"],
+            "bounded_components": {},
+            "remote_aliases": {},
+            "archive_markers": ["archive", "deprecated"],
+            "query_budget": 1500,
+            "verify_queries": ["which repositories have no origin remote"],
+        }
+        cfgp = work / "config.json"
+        cfgp.write_text(json.dumps(cfg, indent=2))
+
+        # 2 -- census finds the real repos
+        c = sh([sys.executable, HERE / "census.py", "--config", cfgp])
+        cf = Path(cfg["work_root"]) / "census-local.json"
+        n = json.loads(cf.read_text())["repo_count"] if cf.is_file() else -1
+        arm("2 census inventories a real git estate", c.returncode == 0 and n == 3,
+            f"rc={c.returncode} repos={n}")
+
+        # 3 -- manifest classifies what census found
+        m = sh([sys.executable, HERE / "manifest.py", "--config", cfgp])
+        man = Path(cfg["work_root"]) / "repository-manifest.json"
+        s = json.loads(man.read_text())["summary"] if man.is_file() else {}
+        arm("3 manifest collapses instances and classifies",
+            m.returncode == 0 and s.get("identities") == 3
+            and s.get("local_only") == 1 and s.get("dirty") == 1,
+            f"rc={m.returncode} identities={s.get('identities')} "
+            f"local_only={s.get('local_only')} dirty={s.get('dirty')}")
+
+        # 4/5 -- collapse guard, both directions
+        bad_arm = guard(work, cfg, {"a": 21, "b": 95}, {"a": 0, "b": 120})
+        arm("4 guard REFUSES a per-machine collapse while the total rises",
+            bad_arm.returncode == 1 and "REFUSING" in bad_arm.stdout,
+            f"rc={bad_arm.returncode}")
+        good_arm = guard(work, cfg, {"a": 21, "b": 95}, {"a": 21, "b": 97})
+        arm("5 guard ALLOWS a healthy census (no false positive)",
+            good_arm.returncode == 0 and "REFUSING" not in good_arm.stdout,
+            f"rc={good_arm.returncode}")
+
+        # 6 -- unreachable machine must not become "zero repos"
+        if not cf.is_file():
+            arm("6 unreachable machine is DATA_UNAVAILABLE, never zero repos",
+                False, "no baseline census from arm 2")
+        else:
+            u = {**cfg, "machines": {**cfg["machines"],
+                                     "ghost": {"ssh": "cgm-selftest-no-such-host",
+                                               "roots": ["{home}"]}}}
+            up = work / "config-unreachable.json"
+            up.write_text(json.dumps(u))
+            # compare repo CONTENT, not bytes: a re-scan legitimately restamps
+            # collected_at, so a byte compare reports a correct tool as broken.
+            def payload(t):
+                d = json.loads(t)
+                return d["repo_count"], d["repos"]
+
+            before = payload(cf.read_text())
+            sh([sys.executable, HERE / "census.py", "--config", up], t=300)
+            st = json.loads((Path(cfg["work_root"]) / "census_status.json").read_text())
+            arm("6 unreachable machine is DATA_UNAVAILABLE, never zero repos",
+                "ghost" in st.get("machines_unreachable", [])
+                and not (Path(cfg["work_root"]) / "census-ghost.json").exists()
+                and payload(cf.read_text()) == before,
+                f"unreachable={st.get('machines_unreachable')} "
+                f"reachable_machine_intact={payload(cf.read_text()) == before}")
+
+        # 7/8 -- build and A/B need graphify
+        if not have_graphify:
+            arm("7 build assembles corpus, warns on absent doc", False,
+                f"{gbin} not installed", skipped=True)
+            arm("8 verify.py reports an A/B and refuses a token claim", False,
+                f"{gbin} not installed", skipped=True)
+        else:
+            b = sh([sys.executable, HERE / "build.py", "--config", cfgp])
+            graph = Path(cfg["work_root"]) / "corpus/graphify-out/graph.json"
+            invented = (Path(cfg["work_root"]) / "corpus/docs/ABSENT-ON-PURPOSE.md").exists()
+            arm("7 build assembles corpus, warns on absent doc",
+                b.returncode == 0 and graph.is_file()
+                and "ABSENT-ON-PURPOSE.md" in b.stdout and not invented,
+                f"rc={b.returncode} invented={invented}")
+
+            cmd = [sys.executable, HERE / "verify.py", "--config", cfgp]
+            if a.broad_graph:
+                cmd += ["--broad-graph", a.broad_graph]
+            v = sh(cmd)
+            disclaimed = "NOT a token saving claim" in v.stdout
+            if a.broad_graph:
+                ok = v.returncode == 0 and re.search(r"speedup [\d.]+x", v.stdout) and disclaimed
+                detail = re.search(r"speedup [\d.]+x", v.stdout)
+                arm("8 verify.py reports an A/B and refuses a token claim", bool(ok),
+                    (detail.group(0) if detail else "no speedup line"))
+            else:
+                ok = v.returncode == 0 and "single arm" in v.stdout.lower()
+                arm("8 verify.py states plainly that one arm proves no gain", ok,
+                    "pass --broad-graph for the A/B arm")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    failed = [n for n, ok, sk in results if not ok and not sk]
+    skipped = sum(1 for _, _, sk in results if sk)
+    passed = sum(1 for _, ok, sk in results if ok and not sk)
+    print(f"\n{passed} passed, {len(failed)} failed, {skipped} skipped")
+    if failed:
+        print("failed: " + ", ".join(failed))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

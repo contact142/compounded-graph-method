@@ -74,6 +74,20 @@ def real_home(ssh_target):
     return h if h.startswith("/") else None
 
 
+DEFAULTS = {
+    "markers": ["README.md", "AGENTS.md", "package.json", "pyproject.toml", "Cargo.toml"],
+    "skip_dirs": ["node_modules", ".venv", "venv", "vendor", "dist", "build",
+                  ".next", "target", "__pycache__", ".git"],
+    "max_depth": 4,
+    "archive_markers": ["archive", "deprecated", "old", "backup"],
+    "bounded_components": {},
+    "remote_aliases": {},
+    "collapse_guard": {"min_previous": 5, "max_drop_ratio": 0.5},
+    "query_budget": 1500,
+    "verify_queries": [],
+}
+
+
 def probe(ssh_target, roots, cfg):
     us = "\x1f"
     args = [us.join(roots), us.join(cfg["markers"]), us.join(cfg["skip_dirs"]),
@@ -105,6 +119,7 @@ def main():
     ap.add_argument("--config", required=True)
     a = ap.parse_args()
     cfg = json.loads(Path(a.config).read_text())
+    cfg = {**DEFAULTS, **cfg}
     work = Path(cfg["work_root"]).expanduser()
     work.mkdir(parents=True, exist_ok=True)
 
