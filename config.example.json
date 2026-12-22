@@ -4,6 +4,11 @@
   "graphify_bin": "graphify",
   "_graphify_bin": "Third-party package, installed separately: `pip install graphifyy`. Use an absolute path if it is not on PATH for non-interactive shells (a common gotcha: it resolves in your login shell but not over ssh).",
 
+  "codegraph_bin": "codegraph",
+  "_codegraph_bin": "Optional third-party package for the code layer: `npm install -g @colbymchenry/codegraph`. tools/codeindex.py sets its telemetry off.",
+  "codeindex_skip": [],
+  "_codeindex_skip": "Optional. Substrings of a path or remote that tools/codeindex.py must not index. archive_markers are skipped too.",
+
   "work_root": "./.cgm",
   "_work_root": "Where census files, the manifest and the organized corpus are written.",
 

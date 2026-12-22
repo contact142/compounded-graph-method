@@ -16,7 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TOOLS = ["census.py", "manifest.py", "build.py", "verify.py", "memory.py",
-         "context_cost.py"]
+         "context_cost.py", "codeindex.py"]
 
 results = []
 
@@ -272,6 +272,30 @@ def main():
             arm("10 context_cost fails closed and never fakes a token count",
                 closed and r_cap.returncode == 0 and truthful,
                 f"fail_closed={closed} truncation_honest={truthful}")
+
+        # 11 -- code layer: builds, notices an edit, honours the skip list, leaves no git hooks
+        name = "11 code layer stays current after an edit and honours skips"
+        if shutil.which("codegraph") is None:
+            arm(name, False, "needs codegraph", skipped=True)
+        else:
+            (estate / "alpha/a.py").write_text("def one():\n    return 1\n")
+            (estate / "beta/b.py").write_text("def two():\n    return 2\n")
+            ccfg = work / "config-code.json"
+            ccfg.write_text(json.dumps({**cfg, "codeindex_skip": ["o/beta"]}))
+            ci = [sys.executable, HERE / "codeindex.py", "--config", ccfg]
+            res = Path(cfg["work_root"]) / "codeindex-local.json"
+            alpha = str((estate / "alpha").resolve())
+            sh(ci)
+            first = json.loads(res.read_text())["repos"]
+            (estate / "alpha/c.py").write_text("from a import one\ndef three():\n    return one()\n")
+            sh(ci)
+            second = json.loads(res.read_text())["repos"]
+            hooks = [h.name for h in (estate / "alpha/.git/hooks").iterdir() if not h.name.endswith(".sample")]
+            called = "three" in sh(["codegraph", "callers", "one"], cwd=alpha).stdout
+            ok = (first[alpha]["result"] == "built" and second[alpha]["result"] == "synced"
+                  and second[alpha]["files"] == first[alpha]["files"] + 1 and called and not hooks
+                  and not any("beta" in p for p in first))
+            arm(name, ok, f"{first[alpha]['result']}->{second[alpha]['result']} caller_found={called} hooks={hooks}")
 
     finally:
         shutil.rmtree(work, ignore_errors=True)

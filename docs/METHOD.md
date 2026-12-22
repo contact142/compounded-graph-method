@@ -38,6 +38,7 @@ dismissed when a layer is tried alone. What each one actually buys:
 | Declared corpus | a folder of documents | graph size tracks architecture, not disk -- the speed win |
 | Multi-machine census | a list of repositories | answers stop being machine-local |
 | Refresh chain on a timer | a cron entry | answers stay true next week |
+| Code layer (CodeGraph) | callers and impact inside one repository | follows the graph's pointer into the code |
 
 **The engine is not the variable.** If you already run Graphify on everything,
 you already own the slow arm of the benchmark — the same binary, pointed at a
@@ -78,6 +79,14 @@ This is a deliberate limit. The graph answers *where things are, what owns them,
 and what state they are in*. It does not answer *what line 40 of that file does* —
 follow the pointer for that. A graph that tried to carry source content would be
 back to 246 MB.
+
+### The code layer: following the pointer
+
+`tools/codeindex.py` keeps one CodeGraph index per repository, taken from the census,
+one checkout per identity. Put it after `manifest.py` on the same timer; do not add a
+second scheduler. It verifies each index after syncing, rebuilds once if that fails,
+and otherwise reports `FAILED`. It covers the machine it runs on and names the
+machines it did not cover. List repositories to leave alone in `codeindex_skip`.
 
 ### Bounded components
 

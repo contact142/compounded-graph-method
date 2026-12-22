@@ -36,6 +36,7 @@ python3 tools/selftest.py             # prove the chain works before trusting it
 python3 tools/census.py       --config config.json   # repos per machine
 python3 tools/manifest.py     --config config.json   # identity + status per repo
 python3 tools/build.py        --config config.json   # assemble corpus, build graph
+python3 tools/codeindex.py    --config config.json   # optional code layer (needs CodeGraph)
 python3 tools/verify.py       --config config.json \
     --broad-graph /path/to/your/existing/graphify-out/graph.json
 python3 tools/context_cost.py --config config.json   # your own token numbers
@@ -80,7 +81,7 @@ way to use it. Nothing is wrong with that graph; it answers file and symbol
 questions this one cannot.
 
 The gain does not come from a better engine. It comes from **what you point the
-engine at**, and from four layers most setups never add:
+engine at**, and from the layers most setups never add:
 
 | # | Layer | Alone it gives you | Compounded it gives you |
 |---|---|---|---|
@@ -91,11 +92,13 @@ engine at**, and from four layers most setups never add:
 | 4 | **Refresh chain on a timer** | a cron entry | answers still true next week |
 | 5 | **Context router** | a few markdown cards | a cold worker that stops reading early |
 | 6 | **Memory loop** | a log of answers | a worker that stops re-walking dead ends |
+| 7 | **Code layer** ([CodeGraph](https://github.com/colbymchenry/codegraph)) | callers and impact inside one repository | "who owns it" and "what breaks if I change it" in two lookups |
 
 Run any one alone and you get little. The order matters: **1 on 2** makes
 queries fast, **3** makes them portable across machines, **4** keeps them true,
-**5** stops a cold worker loading the estate just to orient, and **6** stops it
-repeating yesterday's dead end. That compounding is the whole point of this repo.
+**5** stops a cold worker loading the estate just to orient, **6** stops it
+repeating yesterday's dead end, and **7** picks up where the organized graph
+deliberately stops: inside the code. That compounding is the whole point of this repo.
 
 **The context router** is a tiny always-loaded file pointing at layered cards —
 L0 router, L1 authority and navigation, L2 task context, L3 stable references,
@@ -108,6 +111,20 @@ token floor comes from.
 `save-result` and `reflect`; `tools/memory.py` wraps them and refuses to record
 an empty answer. Marking everything `useful` destroys the signal, so the tool
 makes you choose.
+
+**The code layer** answers what the organized graph refuses to. Ask the graph which
+repository owns something, then ask that repository's CodeGraph index what a change
+would touch: `codegraph impact <symbol>`. `tools/codeindex.py` indexes one checkout
+per repository on this machine and calls it current only when CodeGraph reports a
+complete index with nothing pending. Three things we learned turning it on:
+
+- **Exclude clutter here too.** One repository full of archived code snapshots
+  produced a 1.1 GB index. Excluding that folder in `codegraph.json` made it 3.8 MB.
+- **No index means unknown**, never "nothing depends on this".
+- **Impact is a lead, not a guarantee.** In one of our repositories, `impact` found
+  three test files that use a function; `affected` listed one. Still run the full suite.
+
+We have not measured a token or defect saving from this layer yet, so we claim none.
 
 ## Why it works
 
@@ -131,11 +148,11 @@ python3 tools/selftest.py
 ```
 
 Builds a throwaway estate in a temp directory, runs the whole chain against it,
-and touches nothing outside that directory. Arms needing `graphify` skip cleanly
-when it is absent, so a failure is always a real failure and never a missing
+and touches nothing outside that directory. Arms needing `graphify` or `codegraph` skip
+cleanly when it is absent, so a failure is always a real failure and never a missing
 dependency. Add `--broad-graph /path/to/graph.json` for the A/B arm.
 
-Ten arms, aimed at the things that are easy to get wrong rather than the happy
+Eleven arms, aimed at the things that are easy to get wrong rather than the happy
 path: the collapse guard in **both** directions (a guard that refuses everything
 would pass a bad-input test and still be useless), an unreachable machine
 reporting `DATA_UNAVAILABLE` rather than zero repositories, an absent corpus
